@@ -1292,12 +1292,16 @@ table.markets tbody tr:hover {
 .ad-carousel__frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  /* 更高的广告位，贴近手机标记区域 */
+  aspect-ratio: 4 / 3;
+  min-height: 210px;
+  max-height: 280px;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
   background: #041018;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  contain: layout paint;
 }
 
 .ad-carousel__img {
@@ -1306,12 +1310,9 @@ table.markets tbody tr:hover {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0;
-  transition: opacity 0.45s ease;
-}
-
-.ad-carousel__img.is-active {
-  opacity: 1;
+  object-position: center;
+  will-change: opacity;
+  transform: translateZ(0);
 }
 
 .ad-carousel__overlay {
@@ -1351,23 +1352,26 @@ table.markets tbody tr:hover {
 .ad-carousel__dots {
   display: flex;
   justify-content: center;
-  gap: 0.35rem;
-  margin-top: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.45rem;
+  max-width: 100%;
 }
 
 .ad-carousel__dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   border: 0;
   padding: 0;
   background: rgba(255, 255, 255, 0.28);
   cursor: pointer;
+  flex: 0 0 auto;
 }
 
 .ad-carousel__dot.is-active {
   background: #5eead4;
-  width: 16px;
+  width: 14px;
   border-radius: 999px;
 }
 
