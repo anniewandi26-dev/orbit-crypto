@@ -2,14 +2,22 @@ const IS_DEV = import.meta.env.DEV
 const BASE = IS_DEV ? '/api/cg' : 'https://api.coingecko.com/api/v3'
 const OKX_BASE = IS_DEV ? '/api/okx' : 'https://www.okx.com'
 const BINANCE_BASE = IS_DEV ? '/api/binance' : 'https://data-api.binance.vision'
-const CG_TIMEOUT_MS = 8000
-const FAST_TIMEOUT_MS = 15000
+const CG_TIMEOUT_MS = IS_DEV ? 8000 : 4500
+const FAST_TIMEOUT_MS = IS_DEV ? 12000 : 6000
+const STORAGE_KEY = 'orbit-markets-v1'
 
 type CacheEntry = { at: number; data: unknown }
 const cache = new Map<string, CacheEntry>()
 const inflight = new Map<string, Promise<unknown>>()
 
-const DEFAULT_TTL = 25_000
+const DEFAULT_TTL = 15_000
+
+const TOP_USDT = [
+  'BTC', 'ETH', 'USDT', 'BNB', 'SOL', 'XRP', 'USDC', 'DOGE', 'ADA', 'TRX',
+  'AVAX', 'LINK', 'DOT', 'TON', 'SHIB', 'LTC', 'BCH', 'NEAR', 'UNI', 'APT',
+  'ATOM', 'PEPE', 'ICP', 'FIL', 'ARB', 'OP', 'SUI', 'AAVE', 'ETC', 'XLM',
+  'HBAR', 'INJ', 'RENDER', 'IMX', 'GRT', 'ALGO', 'FTM', 'SAND', 'MANA', 'AXS',
+]
 
 function cacheKey(path: string, params?: Record<string, string | number | boolean>) {
   const q = params
@@ -111,7 +119,7 @@ export type CoinMarket = {
   circulating_supply: number
   sparkline_in_7d?: { price: number[] }
   last_updated: string
-  _source?: 'coingecko' | 'okx' | 'binance'
+  _source?: 'coingecko' | 'okx' | 'binance' | 'coincap'
 }
 
 export type Exchange = {
@@ -163,10 +171,10 @@ export type SearchResult = {
 }
 
 export function fetchGlobal() {
-  return get<GlobalData>('/global', undefined, 30_000)
+  return get<GlobalData>('/global', undefined, 60_000)
 }
 
-export function fetchMarkets(page = 1, perPage = 100, category?: string) {
+export function fetchMarkets(page = 1, perPage = 40, category?: string) {
   return get<CoinMarket[]>(
     '/coins/markets',
     {
@@ -174,11 +182,11 @@ export function fetchMarkets(page = 1, perPage = 100, category?: string) {
       order: 'market_cap_desc',
       per_page: perPage,
       page,
-      sparkline: true,
+      sparkline: false,
       price_change_percentage: '1h,24h,7d',
       ...(category ? { category } : {}),
     },
-    25_000,
+    20_000,
   )
 }
 
@@ -187,7 +195,7 @@ export function fetchExchanges(page = 1, perPage = 50) {
 }
 
 export function fetchTrending() {
-  return get<TrendingResponse>('/search/trending', undefined, 45_000)
+  return get<TrendingResponse>('/search/trending', undefined, 60_000)
 }
 
 export function fetchCategories() {
@@ -207,15 +215,17 @@ function toMarketRow(
   low: number,
   rank: number,
   source: CoinMarket['_source'],
+  name?: string,
+  marketCap = 0,
 ): CoinMarket {
   const id = symbol.toLowerCase()
   return {
     id,
     symbol: id,
-    name: symbol.toUpperCase(),
+    name: name || symbol.toUpperCase(),
     image: `https://assets.coincap.io/assets/icons/${id}@2x.png`,
     current_price: price,
-    market_cap: 0,
+    market_cap: marketCap,
     market_cap_rank: rank,
     fully_diluted_valuation: null,
     total_volume: volume,
@@ -228,15 +238,85 @@ function toMarketRow(
   }
 }
 
+export function readMarketsCache(): CoinMarket[] | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { at: number; rows: CoinMarket[] }
+    if (!parsed.rows?.length) return null
+    // 缓存超过 10 分钟仍可用于秒开，但会后台刷新
+    if (Date.now() - parsed.at > 10 * 60_000) return parsed.rows
+    return parsed.rows
+  } catch {
+    return null
+  }
+}
+
+export function writeMarketsCache(rows: CoinMarket[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ at: Date.now(), rows }))
+  } catch {
+    // ignore quota
+  }
+}
+
+let binanceCache: { at: number; rows: CoinMarket[] } | null = null
+let binanceInflight: Promise<CoinMarket[]> | null = null
+
+/** 只拉主流币，体积小、手机更快 */
+export async function fetchMarketsFromBinance(): Promise<CoinMarket[]> {
+  if (binanceCache && Date.now() - binanceCache.at < 12_000) return binanceCache.rows
+  if (binanceInflight) return binanceInflight
+
+  binanceInflight = (async () => {
+    const symbols = JSON.stringify(TOP_USDT.filter((s) => s !== 'USDT').map((s) => `${s}USDT`))
+    const res = await fetchWithTimeout(
+      `${BINANCE_BASE}/api/v3/ticker/24hr?symbols=${encodeURIComponent(symbols)}`,
+      {},
+      FAST_TIMEOUT_MS,
+    )
+    if (!res.ok) throw new Error(`Binance ${res.status}`)
+    const rows = (await res.json()) as Array<{
+      symbol: string
+      lastPrice: string
+      priceChangePercent: string
+      quoteVolume: string
+      highPrice: string
+      lowPrice: string
+    }>
+
+    const mapped = rows
+      .map((r) => ({
+        symbol: r.symbol.replace(/USDT$/, ''),
+        last: Number(r.lastPrice),
+        change: Number(r.priceChangePercent),
+        volume: Number(r.quoteVolume),
+        high: Number(r.highPrice),
+        low: Number(r.lowPrice),
+      }))
+      .sort((a, b) => b.volume - a.volume)
+      .map((r, i) => toMarketRow(r.symbol, r.last, r.change, r.volume, r.high, r.low, i + 1, 'binance'))
+
+    binanceCache = { at: Date.now(), rows: mapped }
+    return mapped
+  })()
+
+  try {
+    return await binanceInflight
+  } finally {
+    binanceInflight = null
+  }
+}
+
 let okxCache: { at: number; rows: CoinMarket[] } | null = null
 let okxInflight: Promise<CoinMarket[]> | null = null
 
 export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
-  if (okxCache && Date.now() - okxCache.at < 45_000) return okxCache.rows
+  if (okxCache && Date.now() - okxCache.at < 12_000) return okxCache.rows
   if (okxInflight) return okxInflight
 
   okxInflight = (async () => {
-    const res = await fetchWithTimeout(`${OKX_BASE}/api/v5/market/tickers?instType=SPOT`)
+    const res = await fetchWithTimeout(`${OKX_BASE}/api/v5/market/tickers?instType=SPOT`, {}, FAST_TIMEOUT_MS)
     if (!res.ok) throw new Error(`OKX ${res.status}`)
     const json = (await res.json()) as {
       code: string
@@ -251,8 +331,9 @@ export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
     }
     if (json.code !== '0') throw new Error('OKX 返回异常')
 
+    const want = new Set(TOP_USDT.map((s) => `${s}-USDT`))
     const rows = json.data
-      .filter((r) => r.instId.endsWith('-USDT'))
+      .filter((r) => want.has(r.instId))
       .map((r) => {
         const last = Number(r.last)
         const open = Number(r.open24h) || last
@@ -268,7 +349,6 @@ export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
         }
       })
       .sort((a, b) => b.volume - a.volume)
-      .slice(0, 60)
       .map((r, i) => toMarketRow(r.symbol, r.last, r.change, r.volume, r.high, r.low, i + 1, 'okx'))
 
     okxCache = { at: Date.now(), rows }
@@ -282,70 +362,84 @@ export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
   }
 }
 
-export async function fetchMarketsFromBinance(): Promise<CoinMarket[]> {
-  const res = await fetchWithTimeout(`${BINANCE_BASE}/api/v3/ticker/24hr`)
-  if (!res.ok) throw new Error(`Binance ${res.status}`)
-  const rows = (await res.json()) as Array<{
-    symbol: string
-    lastPrice: string
-    priceChangePercent: string
-    quoteVolume: string
-    highPrice: string
-    lowPrice: string
-  }>
+export async function fetchMarketsFromCoinCap(): Promise<CoinMarket[]> {
+  const res = await fetchWithTimeout('https://api.coincap.io/v2/assets?limit=40', {}, FAST_TIMEOUT_MS)
+  if (!res.ok) throw new Error(`CoinCap ${res.status}`)
+  const json = (await res.json()) as {
+    data: Array<{
+      id: string
+      symbol: string
+      name: string
+      priceUsd: string
+      changePercent24Hr: string
+      volumeUsd24Hr: string
+      marketCapUsd: string
+      rank: string
+    }>
+  }
+  return json.data.map((r, i) =>
+    toMarketRow(
+      r.symbol,
+      Number(r.priceUsd),
+      Number(r.changePercent24Hr),
+      Number(r.volumeUsd24Hr),
+      Number(r.priceUsd),
+      Number(r.priceUsd),
+      Number(r.rank) || i + 1,
+      'coincap',
+      r.name,
+      Number(r.marketCapUsd),
+    ),
+  )
+}
 
-  return rows
-    .filter((r) => r.symbol.endsWith('USDT') && !r.symbol.includes('_'))
-    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume))
-    .slice(0, 80)
-    .map((r, i) => {
-      const symbol = r.symbol.replace(/USDT$/, '')
-      return toMarketRow(
-        symbol,
-        Number(r.lastPrice),
-        Number(r.priceChangePercent),
-        Number(r.quoteVolume),
-        Number(r.highPrice),
-        Number(r.lowPrice),
-        i + 1,
-        'binance',
-      )
+async function firstResolved<T>(tasks: Array<() => Promise<T>>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let pending = tasks.length
+    let done = false
+    let lastError: unknown
+    tasks.forEach((task) => {
+      task()
+        .then((value) => {
+          if (done) return
+          done = true
+          resolve(value)
+        })
+        .catch((err) => {
+          lastError = err
+          pending -= 1
+          if (!done && pending === 0) {
+            reject(lastError instanceof Error ? lastError : new Error('行情加载失败'))
+          }
+        })
     })
+  })
 }
 
 /**
- * 本地开发优先 OKX（经代理更稳）；线上 GitHub Pages 优先 CoinGecko（浏览器 CORS 可用）。
+ * 多源并行竞速：谁先返回用谁，手机打开更快。
  */
-export async function fetchMarketsReliable(page = 1, perPage = 100, category?: string) {
+export async function fetchMarketsReliable(page = 1, perPage = 40, category?: string) {
   if (category) {
     const rows = await fetchMarkets(page, perPage, category)
     return rows.map((r) => ({ ...r, _source: 'coingecko' as const }))
   }
 
-  const primary = IS_DEV ? fetchMarketsFromOkx : () => fetchMarkets(page, perPage).then((rows) => rows.map((r) => ({ ...r, _source: 'coingecko' as const })))
-  const secondary = IS_DEV
-    ? () => fetchMarkets(page, perPage).then((rows) => rows.map((r) => ({ ...r, _source: 'coingecko' as const })))
-    : fetchMarketsFromOkx
-
-  try {
-    return await primary()
-  } catch (primaryErr) {
-    try {
-      return await secondary()
-    } catch {
-      try {
-        return await fetchMarketsFromBinance()
-      } catch {
-        throw primaryErr instanceof Error ? primaryErr : new Error('行情加载失败')
-      }
-    }
-  }
+  const rows = await firstResolved<CoinMarket[]>([
+    fetchMarketsFromBinance,
+    fetchMarketsFromCoinCap,
+    ...(IS_DEV ? [fetchMarketsFromOkx] : [fetchMarketsFromOkx]),
+    () => fetchMarkets(page, Math.min(perPage, 40)).then((r) => r.map((x) => ({ ...x, _source: 'coingecko' as const }))),
+  ])
+  writeMarketsCache(rows)
+  return rows
 }
 
-/** 可选：用 CoinGecko 覆盖更完整的市值字段 */
+/** 可选：用 CoinGecko 覆盖更完整的市值字段（生产默认跳过，避免拖慢） */
 export async function tryEnrichFromCoinGecko(): Promise<CoinMarket[] | null> {
+  if (!IS_DEV) return null
   try {
-    const rows = await fetchMarkets(1, 100)
+    const rows = await fetchMarkets(1, 40)
     return rows.map((r) => ({ ...r, _source: 'coingecko' as const }))
   } catch {
     return null
