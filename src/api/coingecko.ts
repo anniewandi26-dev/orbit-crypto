@@ -1,4 +1,7 @@
-const BASE = '/api/cg'
+const IS_DEV = import.meta.env.DEV
+const BASE = IS_DEV ? '/api/cg' : 'https://api.coingecko.com/api/v3'
+const OKX_BASE = IS_DEV ? '/api/okx' : 'https://www.okx.com'
+const BINANCE_BASE = IS_DEV ? '/api/binance' : 'https://data-api.binance.vision'
 const CG_TIMEOUT_MS = 8000
 const FAST_TIMEOUT_MS = 15000
 
@@ -233,7 +236,7 @@ export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
   if (okxInflight) return okxInflight
 
   okxInflight = (async () => {
-    const res = await fetchWithTimeout('/api/okx/api/v5/market/tickers?instType=SPOT')
+    const res = await fetchWithTimeout(`${OKX_BASE}/api/v5/market/tickers?instType=SPOT`)
     if (!res.ok) throw new Error(`OKX ${res.status}`)
     const json = (await res.json()) as {
       code: string
@@ -280,7 +283,7 @@ export async function fetchMarketsFromOkx(): Promise<CoinMarket[]> {
 }
 
 export async function fetchMarketsFromBinance(): Promise<CoinMarket[]> {
-  const res = await fetchWithTimeout('/api/binance/api/v3/ticker/24hr')
+  const res = await fetchWithTimeout(`${BINANCE_BASE}/api/v3/ticker/24hr`)
   if (!res.ok) throw new Error(`Binance ${res.status}`)
   const rows = (await res.json()) as Array<{
     symbol: string
@@ -311,8 +314,7 @@ export async function fetchMarketsFromBinance(): Promise<CoinMarket[]> {
 }
 
 /**
- * 优先 OKX（当前网络更稳），后台再尝试 CoinGecko 完整市值数据。
- * 分类筛选仍走 CoinGecko。
+ * 本地开发优先 OKX（经代理更稳）；线上 GitHub Pages 优先 CoinGecko（浏览器 CORS 可用）。
  */
 export async function fetchMarketsReliable(page = 1, perPage = 100, category?: string) {
   if (category) {
@@ -320,17 +322,21 @@ export async function fetchMarketsReliable(page = 1, perPage = 100, category?: s
     return rows.map((r) => ({ ...r, _source: 'coingecko' as const }))
   }
 
+  const primary = IS_DEV ? fetchMarketsFromOkx : () => fetchMarkets(page, perPage).then((rows) => rows.map((r) => ({ ...r, _source: 'coingecko' as const })))
+  const secondary = IS_DEV
+    ? () => fetchMarkets(page, perPage).then((rows) => rows.map((r) => ({ ...r, _source: 'coingecko' as const })))
+    : fetchMarketsFromOkx
+
   try {
-    return await fetchMarketsFromOkx()
-  } catch (okxErr) {
+    return await primary()
+  } catch (primaryErr) {
     try {
-      const rows = await fetchMarkets(page, perPage)
-      return rows.map((r) => ({ ...r, _source: 'coingecko' as const }))
+      return await secondary()
     } catch {
       try {
         return await fetchMarketsFromBinance()
       } catch {
-        throw okxErr instanceof Error ? okxErr : new Error('行情加载失败')
+        throw primaryErr instanceof Error ? primaryErr : new Error('行情加载失败')
       }
     }
   }
