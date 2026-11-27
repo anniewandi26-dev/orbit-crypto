@@ -1,3 +1,4 @@
+import { AdCarousel } from './AdCarousel'
 import { fetchExchanges } from '../api/coingecko'
 import { usePolling } from '../hooks/usePolling'
 import { formatUsd } from '../utils/format'
@@ -8,11 +9,10 @@ export function ExchangesView() {
     { intervalMs: 60000 },
   )
 
-  if (loading && !data) return <div className="state">正在加载交易所…</div>
-  if (error && !data) return <div className="state state--error">{error}</div>
-
   return (
     <>
+      <AdCarousel />
+
       <section className="hero">
         <h1>交易所</h1>
         <p>
@@ -28,39 +28,44 @@ export function ExchangesView() {
         </button>
       </div>
 
-      <div className="table-wrap">
-        <table className="markets">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>交易所</th>
-              <th>信任分</th>
-              <th>成立年份</th>
-              <th>国家/地区</th>
-              <th>24h 成交量 (BTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data ?? []).map((ex) => (
-              <tr key={ex.id}>
-                <td className="mono">{ex.trust_score_rank}</td>
-                <td>
-                  <div className="coin-cell">
-                    <img className="coin-icon" src={ex.image} alt="" />
-                    <div>
-                      <strong>{ex.name}</strong>
-                    </div>
-                  </div>
-                </td>
-                <td className="mono">{ex.trust_score}/10</td>
-                <td className="mono">{ex.year_established ?? '—'}</td>
-                <td>{ex.country ?? '—'}</td>
-                <td className="mono">{formatUsd(ex.trade_volume_24h_btc, 2).replace('$', '')} BTC</td>
+      {loading && !data && <div className="state">正在加载交易所…</div>}
+      {error && !data && <div className="state state--error">{error}</div>}
+
+      {data && (
+        <div className="table-wrap">
+          <table className="markets">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>交易所</th>
+                <th>信任分</th>
+                <th>成立年份</th>
+                <th>国家/地区</th>
+                <th>24h 成交量 (BTC)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {data.map((ex) => (
+                <tr key={ex.id}>
+                  <td className="mono">{ex.trust_score_rank}</td>
+                  <td>
+                    <div className="coin-cell">
+                      <img className="coin-icon" src={ex.image} alt="" loading="lazy" />
+                      <div>
+                        <strong>{ex.name}</strong>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="mono">{ex.trust_score}/10</td>
+                  <td className="mono">{ex.year_established ?? '—'}</td>
+                  <td>{ex.country ?? '—'}</td>
+                  <td className="mono">{formatUsd(ex.trade_volume_24h_btc, 2).replace('$', '')} BTC</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   )
 }

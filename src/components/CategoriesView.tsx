@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchCategories, fetchMarkets, type Category, type CoinMarket } from '../api/coingecko'
 import { usePolling } from '../hooks/usePolling'
 import { formatPct, formatUsd, pctClass } from '../utils/format'
+import { AdCarousel } from './AdCarousel'
 import { Sparkline } from './Sparkline'
 
 const RWA_ID = 'real-world-assets-rwa'
@@ -48,6 +49,8 @@ export function CategoriesView({ mode, compact }: { mode: 'categories' | 'rwa'; 
   if (mode === 'rwa') {
     return (
       <>
+        <AdCarousel />
+
         <section className="hero">
           <h1>真实世界资产 RWA</h1>
           <p>

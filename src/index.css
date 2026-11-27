@@ -1292,10 +1292,10 @@ table.markets tbody tr:hover {
 .ad-carousel__frame {
   position: relative;
   width: 100%;
-  /* 更高的广告位，贴近手机标记区域 */
-  aspect-ratio: 4 / 3;
-  min-height: 210px;
-  max-height: 280px;
+  /* 与行情页标记规格一致：横幅广告 */
+  aspect-ratio: 16 / 9;
+  min-height: 168px;
+  max-height: 220px;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
