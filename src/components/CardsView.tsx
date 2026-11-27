@@ -111,7 +111,7 @@ export function CardsView() {
       <div className="card-showcase">
         <div className="orbit-card-visual" aria-hidden>
           <div className="orbit-card-visual__chip" />
-          <div className="orbit-card-visual__brand">币势 ORBIT</div>
+          <div className="orbit-card-visual__brand">ORBIT</div>
           <div className="orbit-card-visual__no">•••• 8241</div>
           <div className="orbit-card-visual__foot">
             <span>WAITLIST</span>

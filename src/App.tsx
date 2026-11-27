@@ -64,8 +64,7 @@ export default function App() {
           <header className="topbar mobile-topbar">
             <div className="mobile-topbar__row">
               <button type="button" className="brand brand-btn" onClick={() => setTab('markets')}>
-                <span className="brand__mark">币势</span>
-                <span className="brand__tag">ORBIT</span>
+                <span className="brand__mark">ORBIT</span>
               </button>
               <span className="live-pill">
                 <span className="live-pill__dot" />
@@ -93,7 +92,7 @@ export default function App() {
             {tab === 'cards' && <CardsView />}
 
             <p className="footer-note">
-              币势 ORBIT · OKX / CoinGecko · 非投资建议
+              ORBIT · OKX / CoinGecko · 非投资建议
             </p>
           </main>
 

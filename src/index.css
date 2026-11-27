@@ -261,19 +261,17 @@ img {
 .brand__mark {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.55rem;
-  letter-spacing: -0.03em;
+  font-size: 1.95rem;
+  letter-spacing: 0.06em;
   background: linear-gradient(120deg, #5eead4 10%, #fbbf24 90%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  line-height: 1;
 }
 
 .brand__tag {
-  font-size: 0.7rem;
-  color: var(--muted);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  display: none;
 }
 
 .nav__tabs {
@@ -719,6 +717,10 @@ table.markets tbody tr:hover {
   align-items: center;
   justify-content: space-between;
   padding: 2.1rem 0.9rem 0.45rem;
+}
+
+.mobile-topbar__row .brand__mark {
+  font-size: 2.15rem;
 }
 
 .mobile-search {
