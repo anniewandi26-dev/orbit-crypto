@@ -23,23 +23,46 @@ function ArticleReader({
   article: LearnArticle
   onBack: () => void
 }) {
+  const wordCount = useMemo(
+    () => article.sections.reduce((n, s) => n + s.paragraphs.join('').length, 0),
+    [article],
+  )
+
   return (
     <article className="reader">
       <button type="button" className="ghost-btn" onClick={onBack}>
         ← 返回列表
       </button>
       <header className="reader__head">
+        <div className="reader__meta">
+          <span>约 {article.minutes} 分钟阅读</span>
+          <span>{article.sections.length} 个小节</span>
+          <span>{wordCount} 字</span>
+        </div>
         <h2>{article.title}</h2>
-        <p>{article.summary}</p>
+        <p className="reader__summary">{article.summary}</p>
       </header>
+
+      <div className="reader__toc">
+        <strong>本篇目录</strong>
+        <ol>
+          {article.sections.map((s) => (
+            <li key={s.heading}>
+              <a href={`#sec-${s.heading}`}>{s.heading}</a>
+            </li>
+          ))}
+        </ol>
+      </div>
+
       {article.sections.map((s) => (
-        <section key={s.heading} className="reader__section">
+        <section key={s.heading} id={`sec-${s.heading}`} className="reader__section">
           <h3>{s.heading}</h3>
           {s.paragraphs.map((p) => (
-            <p key={p.slice(0, 24)}>{p}</p>
+            <p key={p.slice(0, 32)}>{p}</p>
           ))}
         </section>
       ))}
+
       {article.takeaways && article.takeaways.length > 0 && (
         <section className="reader__section reader__takeaways">
           <h3>要点速记</h3>
@@ -50,12 +73,19 @@ function ArticleReader({
           </ul>
         </section>
       )}
-      <p className="muted">内容由币势学堂整理，仅供学习，不构成投资建议。</p>
+
+      <div className="reader__footer">
+        <p>内容由币势学堂整理，仅供学习，不构成投资建议。</p>
+        <button type="button" className="btn-primary" onClick={onBack}>
+          读完了，返回列表
+        </button>
+      </div>
     </article>
   )
 }
 
 function CoinReader({ coin, onBack }: { coin: CoinMarket; onBack: () => void }) {
+  const change = coin.price_change_percentage_24h_in_currency
   return (
     <article className="reader">
       <button type="button" className="ghost-btn" onClick={onBack}>
@@ -73,11 +103,11 @@ function CoinReader({ coin, onBack }: { coin: CoinMarket; onBack: () => void }) 
           />
           <div>
             <h2 style={{ margin: 0 }}>
-              {coin.name} <span style={{ color: 'var(--muted)' }}>{coin.symbol.toUpperCase()}</span>
+              {coin.name} <span className="symbol-tag">{coin.symbol}</span>
             </h2>
           </div>
         </div>
-        <p>来自实时行情的币种解读页，可对照价格与涨跌理解市场热度。</p>
+        <p className="reader__summary">对照实时价格与涨跌，理解短期市场热度。以下解读仅供学习。</p>
       </header>
       <div className="stats-row">
         <div className="stat">
@@ -86,9 +116,7 @@ function CoinReader({ coin, onBack }: { coin: CoinMarket; onBack: () => void }) 
         </div>
         <div className="stat">
           <div className="stat__label">24h 涨跌</div>
-          <div className={`stat__value ${pctClass(coin.price_change_percentage_24h_in_currency)}`}>
-            {formatPct(coin.price_change_percentage_24h_in_currency)}
-          </div>
+          <div className={`stat__value ${pctClass(change)}`}>{formatPct(change)}</div>
         </div>
         <div className="stat">
           <div className="stat__label">24h 成交额</div>
@@ -96,7 +124,7 @@ function CoinReader({ coin, onBack }: { coin: CoinMarket; onBack: () => void }) 
         </div>
         <div className="stat">
           <div className="stat__label">24h 高低</div>
-          <div className="stat__value" style={{ fontSize: '1rem' }}>
+          <div className="stat__value" style={{ fontSize: '0.95rem' }}>
             {formatUsd(coin.low_24h)} – {formatUsd(coin.high_24h)}
           </div>
         </div>
@@ -104,12 +132,20 @@ function CoinReader({ coin, onBack }: { coin: CoinMarket; onBack: () => void }) 
       <section className="reader__section">
         <h3>怎么读这个币</h3>
         <p>
-          若 24h 涨幅靠前且成交额靠前，说明短线关注度较高；若大涨但成交偏弱，波动可能更不稳定。
+          若 24h 涨幅靠前且成交额也靠前，说明短线关注度较高，参与者更多；若大涨但成交偏弱，波动可能来自浅流动性，进出都要更小心滑点。
         </p>
         <p>
-          市值字段在 OKX 兜底模式下可能为空，完整市值需等 CoinGecko 数据恢复。更完整列表请回到「加密货币」页。
+          把单币涨跌放回大盘背景：比特币、以太坊同步大涨时的跟涨，与大盘平静时的独立暴涨，含义并不相同。独立暴涨更要警惕叙事退潮后的回撤。
+        </p>
+        <p>
+          市值字段在部分快速数据源中可能为空。完整研究还应包括代币解锁、合约权限、流动性深度与项目基本面，而不仅是这一页报价。
         </p>
       </section>
+      <div className="reader__footer">
+        <button type="button" className="btn-primary" onClick={onBack}>
+          返回热图
+        </button>
+      </div>
     </article>
   )
 }
@@ -124,7 +160,7 @@ function HeatmapPanel({ onOpen }: { onOpen: (c: CoinMarket) => void }) {
     ;(async () => {
       setLoading(true)
       try {
-        const data = await fetchMarketsReliable(1, 100)
+        const data = await fetchMarketsReliable(1, 40)
         if (!cancelled) {
           setRows(data.slice(0, 36))
           setError(null)
@@ -140,27 +176,16 @@ function HeatmapPanel({ onOpen }: { onOpen: (c: CoinMarket) => void }) {
     }
   }, [])
 
-  const cells = useMemo(() => rows ?? [], [rows])
-
   if (loading) return <div className="state">正在加载实时热图…</div>
-  if (error && !rows) {
-    return (
-      <div className="state state--error">
-        {error}
-        <div style={{ marginTop: '0.75rem' }} className="muted">
-          热图依赖实时行情接口，请稍后重试。
-        </div>
-      </div>
-    )
-  }
+  if (error && !rows) return <div className="state state--error">{error}</div>
 
   return (
     <div className="heatmap">
-      <p className="muted">点击色块可进入该币种阅读页（颜色越深表示 24h 涨跌幅度越大）。</p>
+      <p className="muted">点击色块进入该币种阅读页。颜色越深，24h 涨跌幅度通常越大。</p>
       <div className="heatmap__grid">
-        {cells.map((c) => {
+        {(rows ?? []).map((c) => {
           const change = c.price_change_percentage_24h_in_currency ?? 0
-          const intensity = 0.18 + Math.min(Math.abs(change) / 12, 0.55)
+          const intensity = 0.2 + Math.min(Math.abs(change) / 12, 0.55)
           return (
             <button
               key={c.id}
@@ -170,8 +195,8 @@ function HeatmapPanel({ onOpen }: { onOpen: (c: CoinMarket) => void }) {
               style={{
                 background:
                   change >= 0
-                    ? `rgba(52, 211, 153, ${intensity})`
-                    : `rgba(248, 113, 113, ${intensity})`,
+                    ? `rgba(77, 255, 181, ${intensity})`
+                    : `rgba(255, 122, 122, ${intensity})`,
               }}
             >
               <strong>{c.symbol.toUpperCase()}</strong>
@@ -196,9 +221,10 @@ function ArticleGrid({
     <div className="article-grid">
       {articles.map((g) => (
         <button key={g.id} type="button" className="article-card article-card--btn" onClick={() => onOpen(g)}>
+          <div className="article-card__badge">约 {g.minutes} 分钟</div>
           <h3>{g.title}</h3>
           <p>{g.summary}</p>
-          <span className="article-card__cta">点击阅读全文 →</span>
+          <span className="article-card__cta">阅读全文 →</span>
         </button>
       ))}
     </div>
@@ -223,9 +249,26 @@ export function LearnView() {
   return (
     <>
       <section className="hero">
-        <h1>了解更多</h1>
-        <p>币势学堂：每篇文章、术语、问题与热图币种都可点进去阅读完整内容。</p>
+        <h1>币势学堂</h1>
+        <p>
+          从市值、成交量到 RWA 与合约风险，每篇文章都可点进去完整阅读。建议先看入门指南，再查术语与 FAQ。
+        </p>
       </section>
+
+      <div className="learn-intro">
+        <div>
+          <strong>{GUIDE_ARTICLES.length}</strong>
+          <span>篇指南</span>
+        </div>
+        <div>
+          <strong>{GLOSSARY_ARTICLES.length}</strong>
+          <span>个术语</span>
+        </div>
+        <div>
+          <strong>{FAQ_ARTICLES.length}</strong>
+          <span>条问答</span>
+        </div>
+      </div>
 
       <div className="toolbar">
         {(
@@ -240,7 +283,7 @@ export function LearnView() {
           <button
             key={id}
             type="button"
-            className={`chip ${tab === id && reader.kind === 'list' ? 'is-active' : ''} ${tab === id && reader.kind !== 'list' ? 'is-active' : ''}`}
+            className={`chip ${tab === id ? 'is-active' : ''}`}
             onClick={() => switchTab(id)}
           >
             {label}
@@ -280,7 +323,7 @@ export function LearnView() {
       {reader.kind === 'list' && tab === 'categories' && (
         <>
           <p className="muted" style={{ marginBottom: '0.85rem' }}>
-            点击任一板块卡片，可下钻查看该分类下的币种列表（数据来自 CoinGecko 分类接口）。
+            点击板块卡片可下钻币种列表。分类数据依赖公开接口，繁忙时可能暂时为空。
           </p>
           <CategoriesView mode="categories" compact />
         </>
