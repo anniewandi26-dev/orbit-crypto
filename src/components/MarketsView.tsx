@@ -5,6 +5,7 @@ import {
   type CoinMarket,
 } from '../api/coingecko'
 import { formatInt, formatPct, formatUsd, pctClass } from '../utils/format'
+import { AdCarousel } from './AdCarousel'
 import { Sparkline } from './Sparkline'
 
 type Filter = 'all' | 'gainers' | 'losers'
@@ -130,32 +131,31 @@ export function MarketsView({ highlightId }: { highlightId?: string | null }) {
 
   return (
     <>
-      <section className="hero">
-        <h1>加密货币实时走势</h1>
-        <p>
-          约每 {REFRESH_MS / 1000} 秒自动刷新
-          {updatedAt ? ` · ${updatedAt.toLocaleTimeString()}` : ''}
-          {sourceNote ? ` · ${sourceNote}` : ''}
-        </p>
-      </section>
+      <AdCarousel />
 
-      <div className="stats-row">
+      <p className="markets-status">
+        行情约每 {REFRESH_MS / 1000} 秒刷新
+        {updatedAt ? ` · ${updatedAt.toLocaleTimeString()}` : ''}
+        {sourceNote ? ` · ${sourceNote}` : ''}
+      </p>
+
+      <div className="stats-row stats-row--compact">
         <div className="stat">
           <div className="stat__label">{totalMcap > 0 ? '榜内总市值' : 'BTC 现价'}</div>
           <div className="stat__value">{totalMcap > 0 ? formatUsd(totalMcap) : formatUsd(btc?.current_price)}</div>
         </div>
         <div className="stat">
-          <div className="stat__label">榜内 24h 成交额</div>
+          <div className="stat__label">24h 成交额</div>
           <div className="stat__value">{formatUsd(okxVolume)}</div>
         </div>
         <div className="stat">
           <div className="stat__label">BTC / ETH</div>
-          <div className="stat__value" style={{ fontSize: '1rem' }}>
+          <div className="stat__value" style={{ fontSize: '0.95rem' }}>
             {formatUsd(btc?.current_price)} / {formatUsd(eth?.current_price)}
           </div>
         </div>
         <div className="stat">
-          <div className="stat__label">榜内币种</div>
+          <div className="stat__label">币种</div>
           <div className="stat__value">{formatInt(markets?.length)}</div>
         </div>
       </div>
